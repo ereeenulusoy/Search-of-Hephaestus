@@ -1,8 +1,5 @@
-﻿using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 public class LevelPart : MonoBehaviour
 {
@@ -10,167 +7,56 @@ public class LevelPart : MonoBehaviour
     [SerializeField] private Transform _boxCastOriginPoint;
     [SerializeField] private Vector3 _boxCastSize;
     [SerializeField] private Vector3 _boxCastOffset;
-    public GameObject[] DEBUG_DETECTED;
 
-    public bool debug;
-
-    public void SnapAndAlignPartTo(SnapPoint targetSnapPoint)
+    public bool SnapAndAlignPartTo(SnapPoint target)
     {
-        SnapPoint entrancePoint = GetEntrancePoint();
-
-        AlignTo(entrancePoint, targetSnapPoint);
-
-        SnapTo(entrancePoint, targetSnapPoint);
+        var entrances = Points(SnapPointType.Enter);
+        if (entrances.Count == 0 || !target) return false;
+        var entrance = entrances[Random.Range(0, entrances.Count)];
+        var facing = target.transform.rotation * Quaternion.Euler(0, 180, 0);
+        transform.rotation = facing * Quaternion.Inverse(entrance.transform.rotation) * transform.rotation;
+        transform.position += target.transform.position - entrance.transform.position + target.transform.forward * .015f;
+        return true;
     }
 
-    private void AlignTo(SnapPoint ownSnapPoint, SnapPoint targetSnapPoint)
+    public List<SnapPoint> ExitPoints() => Points(SnapPointType.Exit);
+
+    private List<SnapPoint> Points(SnapPointType type)
     {
-        Quaternion targetRotation = targetSnapPoint.transform.rotation;
-        targetRotation *= Quaternion.Euler(0, 180, 0);
-        transform.rotation = targetRotation * Quaternion.Inverse(ownSnapPoint.transform.localRotation);
+        var points = new List<SnapPoint>();
+        foreach (var point in GetComponentsInChildren<SnapPoint>(true))
+            if (point.pointType == type && point.gameObject.activeSelf) points.Add(point);
+        return points;
     }
 
-    private void SnapTo(SnapPoint ownSnapPoint, SnapPoint targetSnapPoint)
+    public void CloseOtherOneWithCap(SnapPoint selected)
     {
-        var offset = transform.position - ownSnapPoint.transform.position;
-        var newPosition = targetSnapPoint.transform.position + offset;
-
-        float correctionAmount = 0.015f;
-
-        Vector3 pushBack = targetSnapPoint.transform.forward * correctionAmount;
-
-        newPosition += pushBack;
-
-        transform.position = newPosition;
-    }
-    private void Update()
-    {
-        if (Input.GetKeyDown(KeyCode.F1))
-        {
-            DebugLogDetectedObjects();
-        }
+        foreach (var point in GetComponentsInChildren<SnapPoint>(true))
+            if (point.gameObject.activeSelf) point.ToggleCaps(point.pointType == SnapPointType.Exit && point != selected);
     }
 
-    public SnapPoint GetEntrancePoint() => GetSnapPointOfType(SnapPointType.Enter);
-    public SnapPoint GetExitPoint() => GetSnapPointOfType(SnapPointType.Exit);
-    private SnapPoint GetSnapPointOfType(SnapPointType pointType)
-    {
-        SnapPoint[] snapPoints = GetComponentsInChildren<SnapPoint>();
-        List<SnapPoint> filteredSnapPoints = new List<SnapPoint>();
-
-        foreach (SnapPoint snapPoint in snapPoints)
-        {
-            if (snapPoint.pointType == pointType)
-            {
-                filteredSnapPoints.Add(snapPoint);
-            }
-        }
-        if (filteredSnapPoints.Count > 0)
-        {
-            int randomIndex = Random.Range(0, filteredSnapPoints.Count);
-            return filteredSnapPoints[randomIndex];
-        }
-        return null;
-    }
-    public void CloseOtherOneWithCap(SnapPoint selectedSnapPoint)
-    {
-        SnapPoint[] points = GetComponentsInChildren<SnapPoint>();
-        
-        foreach (SnapPoint point in points)
-        {
-            point.ToggleCaps(false);
-        }
-
-        List<SnapPoint> filteredPoints = points.Where(x => x != selectedSnapPoint).ToList();
-
-        foreach (SnapPoint point in filteredPoints)
-        {
-            if (point.pointType == SnapPointType.Enter) continue;
-
-            point.ToggleCaps(true);
-        }
-    }
-    public void DebugLogDetectedObjects()
-    {
-        if (_boxCastOriginPoint == null || !debug) return;
-
-        Vector3 center = _boxCastOriginPoint.TransformPoint(_boxCastOffset);
-        Vector3 halfExtents = _boxCastSize * 0.5f;
-        Quaternion rotation = _boxCastOriginPoint.rotation;
-
-        int layerMask = ~0;
-
-        Collider[] hits = Physics.OverlapBox(center, halfExtents, rotation, layerMask, QueryTriggerInteraction.Ignore);
-
-        List<GameObject> found = new List<GameObject>();
-        foreach (Collider hit in hits)
-        {
-            if (hit == null) continue;
-
-            if (hit.GetComponentInParent<SnapPoint>() != null) continue;
-
-            if (hit.transform.IsChildOf(transform) || hit.transform == transform)
-            {
-                continue;
-            }
-
-            if (hit.attachedRigidbody != null && hit.attachedRigidbody.transform.IsChildOf(transform)) continue;
-
-            found.Add(hit.gameObject);
-        }
-
-        DEBUG_DETECTED = found.ToArray();
-    }
     public bool DetectCollision()
     {
-        if (_boxCastOriginPoint == null) return false;
-
+        if (!_boxCastOriginPoint) return true;
         Vector3 center = _boxCastOriginPoint.TransformPoint(_boxCastOffset);
-        Vector3 halfExtents = _boxCastSize * 0.5f;
-        Quaternion rotation = _boxCastOriginPoint.rotation;
-
-        int layerMask = ~0; 
-        Collider[] hits = Physics.OverlapBox(center, halfExtents, rotation, layerMask, QueryTriggerInteraction.Ignore);
-
-        List<GameObject> found = new List<GameObject>();
-        foreach (Collider hit in hits)
+        foreach (var hit in Physics.OverlapBox(center, _boxCastSize * .5f, _boxCastOriginPoint.rotation,
+                     Physics.AllLayers, QueryTriggerInteraction.Ignore))
         {
-            if (hit == null) continue;
-
-            if (hit.GetComponentInParent<SnapPoint>() != null) continue;
-
-            if (hit.transform.IsChildOf(transform) || hit.transform == transform) continue;
-
-            if (hit.attachedRigidbody != null && hit.attachedRigidbody.transform.IsChildOf(transform)) continue;
-
-            found.Add(hit.gameObject);
-        }
-
-        if (found.Count > 0)
-        {
-            DEBUG_DETECTED = found.ToArray();
+            if (hit.transform.IsChildOf(transform) || hit.GetComponentInParent<SnapPoint>()) continue;
+            if (hit.attachedRigidbody || hit.GetComponentInParent<Player>()) continue;
             return true;
         }
-
-        DEBUG_DETECTED = null;
         return false;
-    }
-    public (Vector3 boxCastPosition,Vector3 boxCastEuler, Vector3 boxCastSize) GetBoxCastInfo()
-    {
-        if (_boxCastOriginPoint == null) return (Vector3.zero, Vector3.zero, Vector3.zero);
-
-        return (_boxCastOriginPoint.position + _boxCastOffset, _boxCastOriginPoint.rotation.eulerAngles, _boxCastSize);
     }
 
     private void OnDrawGizmosSelected()
     {
-        if (_boxCastOriginPoint == null) return;
-
+        if (!_boxCastOriginPoint) return;
+        var old = Gizmos.matrix;
         Gizmos.color = Color.red;
-
-        Matrix4x4 prevMatrix = Gizmos.matrix;
-        Gizmos.matrix = _boxCastOriginPoint.localToWorldMatrix;
-        Gizmos.DrawWireCube(_boxCastOffset, _boxCastSize); 
-        Gizmos.matrix = prevMatrix;
+        Gizmos.matrix = Matrix4x4.TRS(_boxCastOriginPoint.TransformPoint(_boxCastOffset),
+            _boxCastOriginPoint.rotation, Vector3.one);
+        Gizmos.DrawWireCube(Vector3.zero, _boxCastSize);
+        Gizmos.matrix = old;
     }
 }

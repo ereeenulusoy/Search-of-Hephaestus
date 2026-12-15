@@ -1,32 +1,30 @@
-
-using System.Collections;
-using System.Collections.Generic;
+using Unity.Cinemachine;
 using UnityEngine;
 
 public class CameraManager : MonoBehaviour
 {
-    public static CameraManager instance;
-
-    private Unity.Cinemachine.CinemachineVirtualCamera virtualCamera;
-    private Unity.Cinemachine.CinemachineFramingTransposer transposer;
-
+    public static CameraManager instance { get; private set; }
+    private CinemachinePositionComposer composer;
+    private float targetDistance;
 
     private void Awake()
     {
-        if (instance == null)
-            instance = this;
-        else
-        {
-            Debug.Log("You have more than one CameraManager.");
-            Destroy(gameObject);
-        }
-
-        virtualCamera = GetComponentInChildren<Unity.Cinemachine.CinemachineVirtualCamera>();
-        transposer = virtualCamera.GetCinemachineComponent<Unity.Cinemachine.CinemachineFramingTransposer>();
-
+        if (instance && instance != this) { enabled = false; return; }
+        instance = this;
+        composer = GetComponentInChildren<CinemachinePositionComposer>();
+        if (composer) targetDistance = composer.CameraDistance;
     }
 
-    public void ChangeCameraDistance(float distance) => transposer.m_CameraDistance = distance;
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+    }
 
+    public void ChangeCameraDistance(float distance) => targetDistance = distance;
 
+    private void LateUpdate()
+    {
+        if (composer)
+            composer.CameraDistance = Mathf.Lerp(composer.CameraDistance, targetDistance, 1 - Mathf.Exp(-6 * Time.deltaTime));
+    }
 }

@@ -43,12 +43,13 @@ public class Enemy_Melee : Enemy
     public float axeFlySpeed;
     public float axeAimTimer;
     public float axeThrowCooldown;
-    private float lastTimeAxeThrown;
+    private float lastTimeAxeThrown = float.NegativeInfinity;
+    private float dodgeEnds;
     public Transform axeStartPoint;
 
     [Header("Attack Data")]
     public AttackData_EnemyMelee attackData;
-    public List<AttackData_EnemyMelee> attackList;
+    public List<AttackData_EnemyMelee> attackList = new();
 
 
     protected override void Awake()
@@ -67,14 +68,16 @@ public class Enemy_Melee : Enemy
     protected override void Start()
     {
         base.Start();
-        stateMachine.Initialize(idleState);
+
         InitializePerk();
         visuals.SetupLook();
-        UpdateAttackData();
+        LoadAttackData();
+        stateMachine.Initialize(idleState);
     }
 
     protected override void Update()
     {
+        if (!player || IsDead || !agent.isOnNavMesh) return;
         base.Update();
 
         stateMachine.currentState.Update();
@@ -89,19 +92,12 @@ public class Enemy_Melee : Enemy
         stateMachine.ChangeState(recoveryState);
     }
 
-    public override void AbilityTrigger()
+    private void LoadAttackData()
     {
-        base.AbilityTrigger();
-
-        moveSpeed = moveSpeed * .45f;
-        EnableWeaponModel(false);
-    }
-
-    public void UpdateAttackData()
-    {
+        if (!visuals.currentWeaponModel) return;
         Enemy_WeaponModel currentWeapon = visuals.currentWeaponModel.GetComponent<Enemy_WeaponModel>();
 
-        if (currentWeapon.weaponData != null)
+        if (currentWeapon.weaponData != null && currentWeapon.weaponData.attackData.Count > 0)
         {
             attackList = new List<AttackData_EnemyMelee>(currentWeapon.weaponData.attackData);   
             turnSpeed = currentWeapon.weaponData.turnSpeed; 
@@ -109,6 +105,8 @@ public class Enemy_Melee : Enemy
     }
     private void InitializePerk()
     {
+        if (shieldTransform) shieldTransform.gameObject.SetActive(meleeType == EnemyMelee_Type.Shield);
+        if (meleeType == EnemyMelee_Type.Regular) visuals.SetupWeaponType(Enemy_MeleeWeaponType.OneHand);
         if (meleeType == EnemyMelee_Type.Thrower)
         {
             visuals.SetupWeaponType(Enemy_MeleeWeaponType.Throw);
@@ -117,7 +115,7 @@ public class Enemy_Melee : Enemy
         if (meleeType == EnemyMelee_Type.Shield)
         {
             anim.SetFloat("ChaseIndex", 1);
-            shieldTransform.gameObject.SetActive(true);
+
             visuals.SetupWeaponType(Enemy_MeleeWeaponType.OneHand);
 
         }
@@ -127,9 +125,9 @@ public class Enemy_Melee : Enemy
         }
     }
 
-    public override void GetHit()
+    public override void GetHit(int damage = 1)
     {
-        base.GetHit();
+        base.GetHit(damage);
 
         if(healthPoints <=0 && stateMachine.currentState != deadState)
          stateMachine.ChangeState(deadState);
@@ -151,31 +149,50 @@ public class Enemy_Melee : Enemy
         if (Time.time > lastTimeDodge + dodgeCooldown + dodgeAnimationDuration)
         {
             lastTimeDodge = Time.time;
+            dodgeEnds = Time.time + dodgeAnimationDuration;
             anim.SetTrigger("Dodge");
         }
     }
     public void EnableWeaponModel(bool active)
     {   
-       visuals.currentWeaponModel.gameObject.SetActive(active);
+        if (visuals.currentWeaponModel) visuals.currentWeaponModel.SetActive(active);
     }
 
     public void ThrowAxe()
     {
+        lastTimeAxeThrown = Time.time;
+        EnableWeaponModel(false);
         GameObject newAxe = ObjectPool.instance.GetObject(axePrefab, axeStartPoint);
 
         newAxe.GetComponent<Enemy_Axe>().AxeSetup(axeFlySpeed, player, axeAimTimer);
     }
-    public bool CanThrowAxe()
+    // Both chase and recovery use the same decision. Reading the cooldown never consumes it.
+    public bool TryStartAttack()
     {
-        if(meleeType != EnemyMelee_Type.Thrower)
-           return false;
-
-        if (Time.time < lastTimeAxeThrown + axeThrowCooldown)
+        if (Time.time < dodgeEnds) return false;
+        float distance = Vector3.Distance(transform.position, player.position);
+        int choices = 0;
+        bool hasClose = false;
+        foreach (var attack in attackList)
         {
-           lastTimeAxeThrown = Time.time;
-           return true;
+            if (attack.attackRange < distance || attack.animationSpeed <= 0) continue;
+            bool close = attack.attackType == AttackType_Melee.Close;
+            if (hasClose && !close) continue;
+            if (close && !hasClose) { choices = 0; hasClose = true; }
+            if (Random.Range(0, ++choices) == 0) attackData = attack;
         }
-        return false;
+
+        if (choices > 0 || (attackList.Count == 0 && distance <= attackData.attackRange))
+        {
+            stateMachine.ChangeState(attackState);
+            return true;
+        }
+        if (meleeType != EnemyMelee_Type.Thrower || !axePrefab || !axeStartPoint ||
+            distance > aggresionRange || distance < 2.5f || !ObjectPool.instance ||
+            Time.time < lastTimeAxeThrown + axeThrowCooldown) return false;
+
+        stateMachine.ChangeState(abilityState);
+        return true;
     }
 
     private float GetAnimationClipDuration(string clipName)
@@ -191,7 +208,6 @@ public class Enemy_Melee : Enemy
         Debug.Log(clipName + "named animation couldn't found..");
         return 0;
     }
-    public bool PlayerInAttackRange() => Vector3.Distance(transform.position, player.position) < attackData.attackRange;
     protected override void OnDrawGizmos()
     {
        base.OnDrawGizmos();

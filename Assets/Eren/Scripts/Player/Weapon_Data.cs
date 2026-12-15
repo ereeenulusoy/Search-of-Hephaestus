@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 
@@ -7,6 +5,15 @@ using UnityEngine;
 public class Weapon_Data : ScriptableObject
 {
     public string weaponName;
+
+    [Header("Trident")]
+    public TridentBubble bubblePrefab;
+    [Min(.1f)] public float chargeSeconds = 1.5f;
+    [Range(.01f, .95f)] public float minimumCharge = .25f;
+    [Range(.1f, 1f)] public float bubbleSpeedRatio = .72f;
+    [Min(1)] public int minimumDamage = 1;
+    [Min(1)] public int maximumDamage = 5;
+    public AudioClip bubbleSound;
 
     [Header("Regular Mode")]
     public ShootType shootType;
@@ -33,7 +40,7 @@ public class Weapon_Data : ScriptableObject
 
    
 
-    [Header("Weapon Spesifications")]
+    [Header("Weapon Specifications")]
     public WeaponType weaponType;
     [Range(0.5f, 3)]
     public float reloadSpeed = 1.1f;

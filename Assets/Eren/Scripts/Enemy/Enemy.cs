@@ -37,7 +37,7 @@ public class Enemy : MonoBehaviour
         ragdoll = GetComponent<Enemy_Ragdoll>();
         agent = GetComponent<NavMeshAgent>();
         anim = GetComponentInChildren<Animator>();
-        player = GameObject.Find("Player").GetComponent<Transform>();
+        player = FindAnyObjectByType<Player>()?.transform;
     }
 
     protected virtual void Start()
@@ -52,27 +52,21 @@ public class Enemy : MonoBehaviour
             EnterBattleMode();
     }
 
-    protected bool ShouldEnterBattleMode()
-    {
-        bool inAgressionRange = Vector3.Distance(transform.position, player.position) < aggresionRange;
+    protected bool ShouldEnterBattleMode() =>
+        !inBattleMode && player && !IsDead && agent.isOnNavMesh &&
+        Vector3.Distance(transform.position, player.position) < aggresionRange;
 
-        if (inAgressionRange && !inBattleMode)
-        {
-            EnterBattleMode();
-            return true;
-        }
-
-        return false;
-    }
+    public bool IsDead => healthPoints <= 0;
 
     public virtual void EnterBattleMode()
     {
         inBattleMode = true;
     }
-    public virtual void GetHit()
+    public virtual void GetHit(int damage = 1)
     {
-        EnterBattleMode();
-        healthPoints--;
+        if (IsDead || damage <= 0) return;
+        healthPoints -= damage;
+        if (!IsDead && agent.isOnNavMesh) EnterBattleMode();
     }
 
     public virtual void DeathImpact(Vector3 force, Vector3 hitPoint, Rigidbody rb)
@@ -84,11 +78,13 @@ public class Enemy : MonoBehaviour
     {
         yield return new WaitForSeconds(.1f);
 
-        rb.AddForceAtPosition(force, hitPoint, ForceMode.Impulse);
+        if (rb && !rb.isKinematic) rb.AddForceAtPosition(force, hitPoint, ForceMode.Impulse);
     }
 
     public void FaceTarget(Vector3 target)
     {
+        target.y = transform.position.y;
+        if ((target - transform.position).sqrMagnitude < .0001f) return;
         Quaternion targetRotation = Quaternion.LookRotation(target - transform.position);
 
         Vector3 currentEulerAngles = transform.rotation.eulerAngles;
@@ -121,6 +117,7 @@ public class Enemy : MonoBehaviour
     #region Patrol logic
     private void InitializePatrolPoints()
     {
+        patrolPoints = System.Array.FindAll(patrolPoints ?? System.Array.Empty<Transform>(), p => p);
         patrolPointsPosition = new Vector3[patrolPoints.Length];
 
         for (int i = 0; i < patrolPoints.Length; i++)
@@ -133,6 +130,7 @@ public class Enemy : MonoBehaviour
 
     public Vector3 GetPatrolDestination()
     {
+        if (patrolPointsPosition.Length == 0) return transform.position;
         Vector3 destination = patrolPointsPosition[currentPatrolIndex];
 
         currentPatrolIndex++;

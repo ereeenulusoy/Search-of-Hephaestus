@@ -1,141 +1,84 @@
 using UnityEngine;
 
+[RequireComponent(typeof(Rigidbody))]
 public class Bullet : MonoBehaviour
 {
-    private float impactForce;
-
-    private BoxCollider cd;
-    private Rigidbody rb;
-    private MeshRenderer meshRenderer;
-
-    // Opsiyonel G�rseller (Biri olabilir, ikisi de olabilir)
-    private TrailRenderer trailRenderer;
-    private ParticleSystem ps;
-
     [SerializeField] private GameObject bulletImpactVfx;
-
-    private Vector3 startPosition;
-    private float flyDistance;
-    private bool bulletDisabled;
+    protected Rigidbody body;
+    protected Collider hitbox;
+    protected MeshRenderer shell;
+    private TrailRenderer trail;
+    private ParticleSystem[] particles;
+    private float impactForce, rangeSquared, expires;
+    private Vector3 origin;
+    private int damage;
+    private bool flying;
 
     protected virtual void Awake()
     {
-        cd = GetComponent<BoxCollider>();
-        rb = GetComponent<Rigidbody>();
-        meshRenderer = GetComponent<MeshRenderer>();
-
-        // Varsa bile�enleri al, yoksa null kal�r
-        trailRenderer = GetComponent<TrailRenderer>();
-        ps = GetComponentInChildren<ParticleSystem>(); // VFX genelde child objede olur
+        body = GetComponent<Rigidbody>();
+        hitbox = GetComponent<Collider>();
+        shell = GetComponent<MeshRenderer>();
+        trail = GetComponent<TrailRenderer>();
+        particles = GetComponentsInChildren<ParticleSystem>();
     }
 
-    public void BulletSetup(float flyDistance = 100, float impactForce = 100)
+    public void BulletSetup(float flyDistance = 100, float impactForce = 100, int damage = 1)
     {
         this.impactForce = impactForce;
-
-        bulletDisabled = false;
-
-        if (cd != null) cd.enabled = true;
-        if (meshRenderer != null) meshRenderer.enabled = true;
-
-        // Trail varsa s�f�rla
-        if (trailRenderer != null)
-        {
-            trailRenderer.Clear();
-            trailRenderer.time = 0.2f;
-        }
-
-        // Particle System varsa s�f�rla ve oynat
-        if (ps != null)
-        {
-            ps.Clear(); // Eskileri sil
-            ps.Play();  // Yeniden ba�lat
-        }
-
-        startPosition = transform.position;
-        this.flyDistance = flyDistance;
+        this.damage = damage;
+        origin = transform.position;
+        rangeSquared = flyDistance * flyDistance;
+        expires = Time.time + 12;
+        flying = true;
+        if (hitbox) hitbox.enabled = true;
+        if (shell) shell.enabled = true;
+        if (trail) { trail.Clear(); trail.emitting = true; }
+        foreach (var ps in particles) ps.Play(false);
     }
 
     protected virtual void Update()
     {
-        FadeTrails();
-        DisableBullet();
-        ReturnBulletsToPool();
-    }
-
-    // Enemy_Bullet taraf�ndan ezilebilsin diye 'virtual' yapt�k
-    protected void ReturnBulletsToPool()
-    {
-        // Mermi g�revini bitirdiyse (menzili a�t�ysa)...
-        if (bulletDisabled)
-        {
-            // 1. Trail varsa ve s�nmediyse bekle
-            if (trailRenderer != null && trailRenderer.time > 0) return;
-
-            // 2. Alev topu varsa ve s�nmediyse bekle (IsAlive true ise ya��yordur)
-            if (ps != null && ps.IsAlive(true)) return;
-
-            // Hepsi bittiyse havuza d�n
-            ReturnBulletToPool();
-        }
-    }
-
-    protected void DisableBullet()
-    {
-        // Menzil kontrol�
-        if (Vector3.Distance(startPosition, transform.position) > flyDistance && !bulletDisabled)
-        {
-            if (cd != null) cd.enabled = false;
-            if (meshRenderer != null) meshRenderer.enabled = false;
-
-            // Alev topu varsa yeni �retim yapmas�n ama var olanlar s�z�ls�n
-            if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-
-            bulletDisabled = true;
-        }
-    }
-
-    protected void FadeTrails()
-    {
-        // Sadece TrailRenderer varsa �al���r
-        if (trailRenderer != null)
-        {
-            if (Vector3.Distance(startPosition, transform.position) > flyDistance - 1.5f)
-                trailRenderer.time -= 2 * Time.deltaTime;
-        }
+        if (flying && ((transform.position - origin).sqrMagnitude >= rangeSquared || Time.time >= expires))
+            Finish(false);
     }
 
     protected virtual void OnCollisionEnter(Collision collision)
     {
-        CreateImpactFX();
-        ReturnBulletToPool(); // �arp�nca hemen d�n
-
-        Enemy enemy = collision.gameObject.GetComponentInParent<Enemy>();
-        Enemy_Shield shield = collision.gameObject.GetComponent<Enemy_Shield>();
-
-        if (shield != null)
+        if (!flying) return;
+        var other = collision.collider;
+        if (other.TryGetComponent(out Enemy_Shield shield)) shield.ReduceDurability();
+        else if (other.GetComponentInParent<Enemy>() is Enemy enemy)
         {
-            shield.ReduceDurability();
-            return;
+            Vector3 impulse = collision.relativeVelocity.normalized * impactForce;
+            enemy.GetHit(damage);
+            if (enemy.IsDead && collision.contactCount > 0)
+                enemy.DeathImpact(impulse, collision.GetContact(0).point, other.attachedRigidbody);
         }
-        if (enemy != null)
-        {
-            Vector3 force = rb.linearVelocity.normalized * impactForce;
-            Rigidbody hitRigidbody = collision.collider.attachedRigidbody;
-
-            enemy.GetHit();
-            enemy.DeathImpact(force, collision.contacts[0].point, hitRigidbody);
-        }
+        Finish(true);
     }
 
-    protected void ReturnBulletToPool() => ObjectPool.instance.ReturnObject(gameObject);
-
-    protected void CreateImpactFX()
+    protected void Finish(bool impact)
     {
-        if (bulletImpactVfx != null)
+        if (!flying) return;
+        flying = false;
+        if (hitbox) hitbox.enabled = false;
+        if (shell) shell.enabled = false;
+        body.linearVelocity = body.angularVelocity = Vector3.zero;
+        if (impact && bulletImpactVfx)
         {
-            GameObject newImpactFx = ObjectPool.instance.GetObject(bulletImpactVfx, transform);
-            ObjectPool.instance.ReturnObject(newImpactFx, 1);
+            var fx = ObjectPool.instance.GetObject(bulletImpactVfx, transform);
+            ObjectPool.instance.ReturnObject(fx, 1);
         }
+        float linger = 0;
+        if (trail) { trail.emitting = false; linger = trail.time; }
+        foreach (var ps in particles)
+        {
+            ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+            linger = Mathf.Max(linger, ps.main.startLifetime.constantMax);
+        }
+        OnFinished(linger);
     }
+
+    protected virtual void OnFinished(float linger) => ObjectPool.instance.ReturnObject(gameObject, linger);
 }

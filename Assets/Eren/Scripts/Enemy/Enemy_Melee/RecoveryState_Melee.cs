@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class RecoveryState_Melee : EnemyState
@@ -14,27 +12,16 @@ public class RecoveryState_Melee : EnemyState
     {
         base.Enter();
         enemy.agent.isStopped = true;
+        stateTimer = 2.5f;
     }
 
-    public override void Exit()
-    {
-        base.Exit();
-    }
     public override void Update()
     {
         base.Update();
 
         enemy.FaceTarget(enemy.player.position);
 
-        if (triggerCalled)
-        {
-            if(enemy.CanThrowAxe())
-                stateMachine.ChangeState(enemy.abilityState);
-            else if (enemy.PlayerInAttackRange())
-                stateMachine.ChangeState(enemy.attackState);
-            else
-                stateMachine.ChangeState(enemy.chaseState);
-        }
+        if ((triggerCalled || stateTimer <= 0) && !enemy.TryStartAttack())
+            stateMachine.ChangeState(enemy.chaseState);
     }
-
 }

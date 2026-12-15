@@ -34,7 +34,7 @@ public class MGFall_Player : MonoBehaviour
     {
         isCaught = true;
         rb.linearVelocity = Vector3.zero;
-        rb.isKinematic = true;
+        rb.bodyType = RigidbodyType2D.Kinematic;
     }
     private void HandleInput()
     {

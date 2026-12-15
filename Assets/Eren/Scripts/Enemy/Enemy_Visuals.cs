@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using UnityEditor;
 using UnityEngine;
 
 
@@ -24,6 +23,7 @@ public class Enemy_Visuals : MonoBehaviour
 
     public void EnableWeaponTrail(bool enable)
     {
+        if (!currentWeaponModel) return;
         Enemy_WeaponModel currentWeaponScript = currentWeaponModel.GetComponent<Enemy_WeaponModel>();
         currentWeaponScript.EnableTrailEffect(enable);
     }
@@ -51,6 +51,7 @@ public class Enemy_Visuals : MonoBehaviour
                 filteredWeaponModels.Add(weaponModel);
         }
 
+        if (filteredWeaponModels.Count == 0) return;
         int randomIndex = Random.Range(0, filteredWeaponModels.Count);
 
         currentWeaponModel = filteredWeaponModels[randomIndex].gameObject;
@@ -72,12 +73,12 @@ public class Enemy_Visuals : MonoBehaviour
 
     private void SetupRandomColor()
     {
-        int randomIndex = Random.Range(0, colorTexture.Length); 
-
-        Material newMat = new Material(skinnedMeshRenderer.material);
-        
-        newMat.mainTexture = colorTexture[randomIndex];
-
-        skinnedMeshRenderer.material = newMat;
+        if (!skinnedMeshRenderer || colorTexture == null || colorTexture.Length == 0) return;
+        var block = new MaterialPropertyBlock();
+        skinnedMeshRenderer.GetPropertyBlock(block);
+        var material = skinnedMeshRenderer.sharedMaterial;
+        block.SetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex",
+            colorTexture[Random.Range(0, colorTexture.Length)]);
+        skinnedMeshRenderer.SetPropertyBlock(block);
     }
 }

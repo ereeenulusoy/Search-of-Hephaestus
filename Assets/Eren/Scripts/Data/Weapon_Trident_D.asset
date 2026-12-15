@@ -13,9 +13,16 @@ MonoBehaviour:
   m_Name: Weapon_Trident_D
   m_EditorClassIdentifier: 
   weaponName: Trident
-  shootType: 1
+  bubblePrefab: {fileID: 8326820211005218355, guid: cbedbb82925c5074b9870002e5f61545, type: 3}
+  chargeSeconds: 1.5
+  minimumCharge: 0.25
+  bubbleSpeedRatio: 0.72
+  minimumDamage: 1
+  maximumDamage: 5
+  bubbleSound: {fileID: 8300000, guid: 26897597b54395345b07933792277e73, type: 3}
+  shootType: 2
   bulletsPerShot: 1
-  fireRate: 3
+  fireRate: 1.6
   bulletsInMagazine: 20
   magazineCapacity: 20
   burstAvailable: 0

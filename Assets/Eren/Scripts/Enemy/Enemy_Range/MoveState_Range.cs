@@ -31,7 +31,7 @@ public class MoveState_Range : EnemyState
 
         enemy.FaceTarget(GetNextPathPoint());
 
-        if (enemy.agent.remainingDistance <= enemy.agent.stoppingDistance + 0.05f)
+        if (!enemy.agent.pathPending && enemy.agent.remainingDistance <= enemy.agent.stoppingDistance + 0.05f)
            stateMachine.ChangeState(enemy.idleState);
     }
 }

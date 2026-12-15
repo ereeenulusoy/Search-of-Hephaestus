@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public class Enemy_Range : Enemy
@@ -35,14 +34,15 @@ public class Enemy_Range : Enemy
     }
     protected override void Update()
     {
+        if (!player || IsDead || !agent.isOnNavMesh) return;
         base.Update();
 
         stateMachine.currentState.Update();
     }
 
-    public override void GetHit()
+    public override void GetHit(int damage = 1)
     {
-        base.GetHit();
+        base.GetHit(damage);
         if(healthPoints <= 0 && stateMachine.currentState != deadState)
           stateMachine.ChangeState(deadState);
     }

@@ -10,7 +10,7 @@ public class ApplyBrightness : MonoBehaviour
     {
         // Eðer inspector'dan atamayý unuttuysanýz otomatik bulmayý dener
         if (globalVolume == null) globalVolume = GetComponent<Volume>();
-        if (globalVolume == null) globalVolume = FindObjectOfType<Volume>();
+        if (globalVolume == null) globalVolume = FindAnyObjectByType<Volume>();
 
         // Kayýtlý parlaklýk deðerini çek (Varsayýlan 0)
         float savedBrightness = PlayerPrefs.GetFloat("BrightnessValue", 0f);

@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class AttackState_Melee : EnemyState
@@ -17,14 +15,14 @@ public class AttackState_Melee : EnemyState
     public override void Enter()
     {
         base.Enter();
-        enemy.UpdateAttackData();
+        stateTimer = 3f / Mathf.Max(.1f, enemy.attackData.animationSpeed);
         enemy.EnableWeaponModel(true);
         enemy.visuals.EnableWeaponTrail(true);
 
         attackMoveSpeed = enemy.attackData.moveSpeed;
         enemy.anim.SetFloat("AttackAnimationSpeed", enemy.attackData.animationSpeed);
         enemy.anim.SetFloat("AttackIndex", enemy.attackData.attackIndex);
-        enemy.anim.SetFloat("SlashAttackIndex", Random.Range(0, 5));
+        enemy.anim.SetFloat("SlashAttackIndex", Random.Range(0, 6));
 
         enemy.agent.isStopped = true;
         enemy.agent.velocity = Vector3.zero;
@@ -35,18 +33,9 @@ public class AttackState_Melee : EnemyState
     public override void Exit()
     {
         base.Exit();
-        SetupNextAttack();
+        enemy.anim.SetFloat("RecoveryIndex", Vector3.Distance(enemy.transform.position, enemy.player.position) <= 1 ? 1 : 0);
 
         enemy.visuals.EnableWeaponTrail(false);
-    }
-
-    private void SetupNextAttack()
-    {
-        int recoveryIndex = PlayerClose() ? 1 : 0;
-
-        enemy.anim.SetFloat("RecoveryIndex", recoveryIndex);
-
-        enemy.attackData = UpdatedAttackData();
     }
 
     public override void Update()
@@ -61,30 +50,11 @@ public class AttackState_Melee : EnemyState
 
         if (enemy.ManualMovementActive())
         {
-        enemy.transform.position = 
-            Vector3.MoveTowards(enemy.transform.position, attackDirection, attackMoveSpeed * Time.deltaTime);
+            float gap = Mathf.Max(0, Vector3.Distance(enemy.transform.position, enemy.player.position) - .85f);
+            var step = Vector3.MoveTowards(enemy.transform.position, attackDirection, Mathf.Min(gap, attackMoveSpeed * Time.deltaTime));
+            enemy.agent.Move(step - enemy.transform.position);
         }
-
-        if (triggerCalled)
-        {
-        if(enemy.PlayerInAttackRange())
+        if (triggerCalled || stateTimer <= 0)
             stateMachine.ChangeState(enemy.recoveryState);
-        else
-            stateMachine.ChangeState(enemy.chaseState);
-
-        }   
-    }
-
-    private bool PlayerClose() => Vector3.Distance(enemy.transform.position, enemy.player.position) <= 1;
-
-    private AttackData_EnemyMelee UpdatedAttackData()
-    {
-        List<AttackData_EnemyMelee> validAttacks = new List<AttackData_EnemyMelee>(enemy.attackList);
-
-        if (PlayerClose())
-        validAttacks.RemoveAll(parameter => parameter.attackType == AttackType_Melee.Charge);
-
-        int random = Random.Range(0, validAttacks.Count);
-        return validAttacks[random];
     }
 }

@@ -1,243 +1,93 @@
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
-using UnityEngine.Networking;
 
 public class PlayerVisualController : MonoBehaviour
 {
-    private Player player;
-    
-    [Header ("Rig")]
-    [SerializeField] Rig aimRig;
-    [SerializeField] private float aimRigIncreaseSpeed;
-    [SerializeField] private float aimRigDecreaseSpeed;
-    private bool shouldAimRigIncreased;
-    private bool shouldAimRigDecreased;
-
+    [Header("Rig")]
+    [SerializeField] private Rig aimRig;
+    [SerializeField] private float aimRigIncreaseSpeed = 4;
+    [SerializeField] private float aimRigDecreaseSpeed = 5;
     [Header("Left Hand IK")]
-    [SerializeField] Transform leftHandTarget;
-    [SerializeField] Rig leftHandIKRig;
-    [SerializeField] float leftHandIK_IncreaseSpeed;
-    [SerializeField] float leftHandIK_DecreaseSpeed;
-    private bool shouldLeftHandWeightIncreased;
-    private bool shouldLeftHandIKDecreased;
+    [SerializeField] private Transform leftHandTarget;
+    [SerializeField] private Rig leftHandIKRig;
+    [SerializeField] private float leftHandIK_IncreaseSpeed = 4;
+    [SerializeField] private float leftHandIK_DecreaseSpeed = 5;
 
-
+    private Player player;
     private Animator anim;
+    private WeaponModel[] models;
+    private BackupWeaponModel[] backups;
+    private WeaponModel visible;
+    private bool aiming;
 
-    [SerializeField] private WeaponModel[] weaponModels;
-    [SerializeField] private BackupWeaponModel[] backupWeaponModels;
-
-    
-
-
-    private void Start()
+    private void Awake()
     {
         player = GetComponent<Player>();
         anim = GetComponentInChildren<Animator>();
-        weaponModels = GetComponentsInChildren<WeaponModel>(true);
-        backupWeaponModels = GetComponentsInChildren<BackupWeaponModel>(true);
+        models = GetComponentsInChildren<WeaponModel>(true);
+        backups = GetComponentsInChildren<BackupWeaponModel>(true);
+        foreach (var model in models) model.gameObject.SetActive(false);
+        foreach (var backup in backups) backup.Activate(false);
+        leftHandIKRig.weight = aimRig.weight = 0;
     }
+
     private void Update()
     {
-        UpdateAimRigDecrease();
-        UpdateLeftHandIKDecrease();
-
-        UpdateAimRigIncrease();
-        UpdateLeftHandIKIncrease();
+        // A single writer owns the two rigs throughout dash, equip and reload.
+        float pose = player.movement.DashPose;
+        bool ready = aiming && visible && visible == CurrentWeaponModel();
+        float target = ready ? pose : 0;
+        float aimRate = target > aimRig.weight ? aimRigIncreaseSpeed : aimRigDecreaseSpeed;
+        float handRate = target > leftHandIKRig.weight ? leftHandIK_IncreaseSpeed : leftHandIK_DecreaseSpeed;
+        aimRig.weight = Mathf.MoveTowards(aimRig.weight, target, Mathf.Max(aimRate, 4) * Time.deltaTime);
+        leftHandIKRig.weight = Mathf.MoveTowards(leftHandIKRig.weight, ready && visible.holdPoint ? pose : 0,
+            Mathf.Max(handRate, 5) * Time.deltaTime);
+        if (visible && visible == CurrentWeaponModel())
+            anim.SetLayerWeight((int)visible.holdType, Mathf.Lerp(.12f, 1, pose));
     }
 
     public WeaponModel CurrentWeaponModel()
     {
-        WeaponModel weaponModel = null;
-       
-        WeaponType weaponType = player.weapon.CurrentWeapon().weaponType;
-        
-        for (int i = 0; i < weaponModels.Length; i++)
-        {
-            if (weaponModels[i].weaponType == weaponType)
-                weaponModel= weaponModels[i];
-        }
-        return weaponModel; 
+        foreach (var model in models)
+            if (model.weaponType == player.weapon.CurrentWeapon().weaponType) return model;
+        return null;
     }
+
     public void PlayReloadAnimation()
     {
-        
-            float reloadSpeed = player.weapon.CurrentWeapon().reloadSpeed;
-            anim.SetTrigger("Reload");
-            anim.SetFloat("ReloadSpeed", reloadSpeed);
-            WeaponDecreaseRig();
-            
-       
+        aiming = false;
+        anim.ResetTrigger("Fire");
+        anim.SetFloat("ReloadSpeed", player.weapon.CurrentWeapon().reloadSpeed);
+        anim.SetTrigger("Reload");
     }
 
     public void PlayWeaponEquipAnimation()
     {
-
-        EquipType equipType = CurrentWeaponModel().equipAnimationType;
-
-        float equipmentSpeed = player.weapon.CurrentWeapon().equipmentSpeed;
-        WeaponDecreaseRig();
-
+        aiming = false;
+        var model = CurrentWeaponModel();
+        anim.ResetTrigger("Reload");
+        anim.ResetTrigger("Fire");
+        anim.SetFloat("EquipType", (float)model.equipAnimationType);
+        anim.SetFloat("EquipSpeed", player.weapon.CurrentWeapon().equipmentSpeed);
         anim.SetTrigger("EquipWeapon");
-        anim.SetFloat("EquipType", ((float)equipType));
-        anim.SetFloat("EquipSpeed", equipmentSpeed);
-        
-      
     }
-
 
     public void SwitchOnCurrentWeaponModel()
     {
-        int animationIndex = ((int)CurrentWeaponModel().holdType);
-
-        SwitchOffWeaponModels();
-        SwitchOffBackupWeaponModels();
-        
-        if(!player.weapon.HasOnlyOneWeapon())
-        SwitchOnBackupWeaponModel();
-        
-
-        SwitchAnimationLayers(animationIndex);
-        CurrentWeaponModel().gameObject.SetActive(true);
-
-        AttachLeftHand();
-    }
-
-    public void SwitchOffWeaponModels()
-    {
-        for (int i = 0; i < weaponModels.Length; i++)
-        {
-            weaponModels[i].gameObject.SetActive(false);
-        }
-    }
-
-    public void SwitchOnBackupWeaponModel()
-    {
-        SwitchOffBackupWeaponModels();
-
-        BackupWeaponModel backHangWeapon = null;
-        BackupWeaponModel secondBackHangWeapon = null;
-        BackupWeaponModel lowHangWeapon = null;
-        BackupWeaponModel sideHangWeapon = null;
-        
-        //Kayýtlý tüm backup modelleri gezer
-        foreach (BackupWeaponModel backupModel in backupWeaponModels)
-        {
-
-            if (backupModel.weaponType == player.weapon.CurrentWeapon().weaponType)
-                continue;
-
-            //Gezerken de weaponcontroller'a yani WeaponSlots'a bu tipte silah sende var mý der. Trident,Pistolgun,Shotgun..
-            if (player.weapon.WeaponInSlots(backupModel.weaponType) != null)
-            {
-               //Eðer WeaponSlots evet var derse bunlar taranýr. Mesela Trident var ve BackHang olduðu için direkt ilkine girerek
-               //yerini alýr. 
-               if(backupModel.HangTypeIs(HangType.BackHang))
-                    backHangWeapon = backupModel;
-               if(backupModel.HangTypeIs(HangType.SecondBackHang))
-                    secondBackHangWeapon = backupModel;
-               if (backupModel.HangTypeIs(HangType.LowBackHang))
-                    lowHangWeapon = backupModel;
-               if(backupModel.HangTypeIs(HangType.SideHang))
-                    sideHangWeapon = backupModel;
-            }
-        }
-
-        lowHangWeapon?.Activate(true);
-        sideHangWeapon?.Activate(true);
-        backHangWeapon?.Activate(true);
-        secondBackHangWeapon?.Activate(true);
-    }
-    private void SwitchOffBackupWeaponModels()
-    {
-        foreach (BackupWeaponModel backupWeaponModel in backupWeaponModels)
-        {
-            backupWeaponModel.Activate(false);
-        }
-    }
-
-    private void SwitchAnimationLayers(int layerIndex)
-    {
+        var model = CurrentWeaponModel();
+        if (visible == model) return;
+        leftHandIKRig.weight = 0;
+        if (visible) visible.gameObject.SetActive(false);
+        visible = model;
+        foreach (var backup in backups)
+            backup.Activate(backup.weaponType != model.weaponType && player.weapon.WeaponInSlots(backup.weaponType) != null);
         for (int i = 1; i < anim.layerCount; i++)
-        {
-            anim.SetLayerWeight(i, 0);
-        }
-        anim.SetLayerWeight(layerIndex, 1);
+            anim.SetLayerWeight(i, i == (int)model.holdType ? 1 : 0);
+        model.gameObject.SetActive(true);
+        // These offsets were authored in the right hand's local frame.
+        if (model.holdPoint)
+            leftHandTarget.SetLocalPositionAndRotation(model.holdPoint.localPosition, model.holdPoint.localRotation);
     }
 
-
-    #region Animation Rigging Methods
-    private void AttachLeftHand()
-    {
-        Transform targetTransform = CurrentWeaponModel().holdPoint;
-
-
-        leftHandTarget.localPosition = targetTransform.localPosition;
-        leftHandTarget.localRotation = targetTransform.localRotation;
-
-
-    }
-    public void IncreaseRigWeight() => shouldAimRigIncreased = true;
-    public void IncreaseLeftHandIKWeight() => shouldLeftHandWeightIncreased =true;
-
-    public void DecreaseRigWeight() => shouldAimRigDecreased = true;
-    public void DecreaseLeftHandIKWeight() => shouldLeftHandIKDecreased = true;
-
-    private void UpdateAimRigIncrease()
-    {
-        if (shouldAimRigIncreased)
-        {
-            aimRig.weight += aimRigIncreaseSpeed * Time.deltaTime;
-           
-
-            if (aimRig.weight >= 1f)
-                shouldAimRigIncreased = false;
-            
-        }
-    }
-    private void UpdateAimRigDecrease()
-    {
-        if (shouldAimRigDecreased)
-        {
-            aimRig.weight -= aimRigDecreaseSpeed * Time.deltaTime;
-
-            if (aimRig.weight <= 0.1f)
-            {
-                aimRig.weight = 0.1f;
-                shouldAimRigDecreased = false;
-            }
-        }
-    }
-    private void UpdateLeftHandIKIncrease()
-    {
-        if (shouldLeftHandWeightIncreased)
-        {
-            leftHandIKRig.weight += leftHandIK_IncreaseSpeed * Time.deltaTime;
-
-            if (leftHandIKRig.weight >= 1f)
-                shouldLeftHandWeightIncreased = false;
-        }
-    }
-    private void UpdateLeftHandIKDecrease()
-    {
-        if (shouldLeftHandIKDecreased)
-        {
-            leftHandIKRig.weight -= leftHandIK_DecreaseSpeed * Time.deltaTime;
-
-            if (leftHandIKRig.weight <= 0f)
-            {
-                leftHandIKRig.weight = 0f;
-                shouldLeftHandIKDecreased = false;
-            }
-        }
-    }
-    private void WeaponDecreaseRig()
-    {
-        DecreaseRigWeight();
-        DecreaseLeftHandIKWeight();
-    }
-   
-    #endregion
+    public void ReturnRigs() => aiming = true;
 }
-
-

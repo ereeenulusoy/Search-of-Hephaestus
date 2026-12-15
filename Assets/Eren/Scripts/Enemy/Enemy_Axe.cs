@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class Enemy_Axe : MonoBehaviour
@@ -8,44 +6,40 @@ public class Enemy_Axe : MonoBehaviour
     [SerializeField] private Rigidbody rb;
     [SerializeField] private Transform axeVisual;
 
-    private Vector3 direction;
-    private Transform player;
-    private float flySpeed;
-    private float rotationSpeed;
-    private float timer = 1;
+    private Transform target;
+    private float speed, aimUntil;
+    private Quaternion restRotation;
 
+    private void Awake() => restRotation = axeVisual.localRotation;
 
-    public void AxeSetup(float flySpeed, Transform Player,float Timer)
+    public void AxeSetup(float flySpeed, Transform player, float aimTime)
     {
-        rotationSpeed = 1600;
-        this.flySpeed = flySpeed;
-        this.player = Player;
-        this.timer = Timer; 
+        target = player;
+        speed = flySpeed;
+        aimUntil = Time.time + aimTime;
+        axeVisual.localRotation = restRotation;
+        Aim();
+        ObjectPool.instance.ReturnObject(gameObject, 6f);
     }
-    private void Update()
-    {
-      axeVisual.Rotate(Vector3.right * rotationSpeed * Time.deltaTime);//At�lan objenin d�nme h�z�.
-      timer -= Time.deltaTime;
 
-        if (timer > 0)
-        direction = player.position + Vector3.up - transform.position;
-     
-      rb.linearVelocity = direction.normalized * flySpeed;
-      transform.forward = rb.linearVelocity;
+    private void Aim()
+    {
+        var direction = target.position + Vector3.up - rb.position;
+        if (direction.sqrMagnitude < .001f) return;
+        rb.linearVelocity = direction.normalized * speed;
+        rb.rotation = Quaternion.LookRotation(direction);
+    }
+
+    private void FixedUpdate()
+    {
+        if (target && Time.time < aimUntil) Aim();
+        axeVisual.Rotate(Vector3.right, 1600 * Time.fixedDeltaTime);
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        Bullet bullet = other.GetComponent<Bullet>();
-        Player player = other.GetComponent<Player>();
-
-        if (bullet != null || player != null)
-        {
-            GameObject newFx = ObjectPool.instance.GetObject(impactFx, transform);
-            
-            ObjectPool.instance.ReturnObject(gameObject);
-            ObjectPool.instance.ReturnObject(newFx, 1f);
-
-        }
+        if (!gameObject.activeSelf || other.isTrigger || other.GetComponentInParent<Enemy>()) return;
+        if (impactFx) ObjectPool.instance.ReturnObject(ObjectPool.instance.GetObject(impactFx, transform), 1f);
+        ObjectPool.instance.ReturnObject(gameObject);
     }
 }

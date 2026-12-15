@@ -21,6 +21,8 @@ public class Player : MonoBehaviour
         controls.Enable();
     }
 
+    private void OnDestroy() => controls?.Dispose();
+
     private void OnDisable()
     {
         controls.Disable();

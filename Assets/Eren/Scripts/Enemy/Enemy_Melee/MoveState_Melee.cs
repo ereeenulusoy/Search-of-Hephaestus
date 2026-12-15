@@ -1,7 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.AI;
 
 public class MoveState_Melee : EnemyState
 {
@@ -20,10 +17,6 @@ public class MoveState_Melee : EnemyState
         enemy.agent.SetDestination(destination);
     }
 
-    public override void Exit()
-    {
-        base.Exit();
-    }
 
     public override void Update()
     {
@@ -31,9 +24,9 @@ public class MoveState_Melee : EnemyState
 
         enemy.FaceTarget(GetNextPathPoint());
 
-        if(enemy.agent.remainingDistance <= enemy.agent.stoppingDistance + 0.05f)
+        if (!enemy.agent.pathPending && enemy.agent.remainingDistance <= enemy.agent.stoppingDistance + 0.05f)
             stateMachine.ChangeState(enemy.idleState);
     }
 
-    
+
 }

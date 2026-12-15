@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class AbilityState_Melee : EnemyState
@@ -9,7 +7,7 @@ public class AbilityState_Melee : EnemyState
 
     private const float MAX_MOVEMENT_DISTANCE = 20f;
 
-    private float moveSpeed;
+    private bool released;
     public AbilityState_Melee(Enemy enemyBase, EnemyStateMachine stateMachine, string animBoolName) : base(enemyBase, stateMachine, animBoolName)
     {
         enemy = enemyBase as Enemy_Melee;
@@ -20,20 +18,23 @@ public class AbilityState_Melee : EnemyState
     {
         base.Enter();
         enemy.EnableWeaponModel(true);
-        moveSpeed = enemy.moveSpeed;
+        released = false;
+        stateTimer = 3.4f;
+        enemy.agent.isStopped = true;
+        enemy.agent.velocity = Vector3.zero;
         movementDirection = enemy.transform.position + (enemy.transform.forward * MAX_MOVEMENT_DISTANCE);
     }
 
     public override void Exit()
     {
         base.Exit();
-        enemy.moveSpeed = moveSpeed; // the speed is gonna change during animation, so we need to set it to default value.
+        enemy.EnableWeaponModel(true);
         enemy.anim.SetFloat("RecoveryIndex", 0);
     }
     public override void Update()
     {
         base.Update();
-      
+
         if (enemy.ManualRotationActive())
         {
             enemy.FaceTarget(enemy.player.position);
@@ -43,24 +44,20 @@ public class AbilityState_Melee : EnemyState
 
         if (enemy.ManualMovementActive())
         {
-            enemy.transform.position =
-                Vector3.MoveTowards(enemy.transform.position, movementDirection, enemy.moveSpeed * Time.deltaTime);
+            var speed = enemy.moveSpeed * (released ? .45f : 1f);
+            float gap = Mathf.Max(0, Vector3.Distance(enemy.transform.position, enemy.player.position) - 2.5f);
+            var step = Vector3.MoveTowards(enemy.transform.position, movementDirection, Mathf.Min(gap, speed * Time.deltaTime));
+            enemy.agent.Move(step - enemy.transform.position);
         }
 
-        if (triggerCalled)
-        {
+        if (triggerCalled || stateTimer <= 0)
             stateMachine.ChangeState(enemy.recoveryState);
-        }
     }
 
     public override void AbilityTrigger()
     {
-        base.AbilityTrigger();
+        if (released) return;
+        released = true;
         enemy.ThrowAxe();
-        //GameObject newAxe = ObjectPool.instance.GetObject(enemy.axePrefab);
-        //newAxe.transform.position = enemy.axeStartPoint.position;
-
-        //newAxe.GetComponent<Enemy_Axe>().AxeSetup(enemy.axeFlySpeed, enemy.player, enemy.axeTimer);
     }
 }
- 

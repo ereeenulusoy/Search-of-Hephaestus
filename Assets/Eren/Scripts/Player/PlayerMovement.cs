@@ -1,11 +1,9 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.Animations.Rigging;
 
 public class PlayerMovement : MonoBehaviour
 {
     private Player player;
-    private PlayerControls controls;
     private CharacterController characterController;
     private Animator animator;
 
@@ -13,138 +11,82 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float moveSpeed;
     [SerializeField] private float rotationSpeed;
     private float verticalVelocity;
-
     public Vector2 moveInput { get; private set; }
-    private Vector3 movementDirection;
 
     [Header("Dash")]
-    [SerializeField] private Rig aimRig;
     [SerializeField] private float dashSpeed;
     [SerializeField] private float dashDuration;
     [SerializeField] private float fadeInDuration;
     [SerializeField] private float fadeOutDuration;
     [SerializeField] private float dashCooldown;
-    private bool canDash = true;
-    public bool isDashing {  get; private set; }
-    public bool isStillDashing {  get; private set; }
-    
+    private float nextDash;
+    public bool isDashing { get; private set; }
+    public bool isStillDashing { get; private set; }
+    public float DashPose { get; private set; } = 1;
+
     private void Start()
     {
         player = GetComponent<Player>();
         characterController = GetComponent<CharacterController>();
         animator = GetComponentInChildren<Animator>();
-        HandleInputEvents();
     }
 
     private void Update()
     {
-        if (isDashing)
-            return;
-        HandleCharacterRotation();
-        HandleMovement();
-        HandleAnimations();
+        if (Time.timeScale == 0) return;
+        var controls = player.controls.Character;
+        moveInput = Vector2.ClampMagnitude(controls.Movement.ReadValue<Vector2>(), 1);
+        Vector3 motion = new Vector3(moveInput.x, 0, moveInput.y);
+        if (controls.Dash.WasPressedThisFrame() && Time.time >= nextDash && !isStillDashing && player.weapon.WeaponReady())
+            StartCoroutine(Dash(motion.sqrMagnitude > .01f ? motion.normalized : -transform.forward));
+        if (isDashing) return;
+
+        Vector3 look = player.aim.GetMouseHitInfo().point - transform.position;
+        look.y = 0;
+        if (look.sqrMagnitude > .04f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look),
+                1 - Mathf.Exp(-rotationSpeed * Time.deltaTime));
+        Move(motion * moveSpeed, Time.deltaTime);
+        animator.SetFloat("xVelocity", Vector3.Dot(motion, transform.right), .1f, Time.deltaTime);
+        animator.SetFloat("zVelocity", Vector3.Dot(motion, transform.forward), .1f, Time.deltaTime);
     }
 
-    private void HandleCharacterRotation()
+    private void Move(Vector3 velocity, float dt)
     {
-
-        Vector3 lookingDirection = player.aim.GetMouseHitInfo().point - transform.position;
-        lookingDirection.y = 0;
-       
-        Quaternion rotate = Quaternion.LookRotation(lookingDirection);
-        transform.rotation = Quaternion.Slerp(transform.rotation, rotate, rotationSpeed * Time.deltaTime);
-    }
-    private void HandleMovement()
-    {
-        movementDirection = new Vector3(moveInput.x, 0, moveInput.y);
-
-        HandleGravity();
-
-        if (movementDirection.magnitude > 0)
-        {
-            characterController.Move(movementDirection * moveSpeed * Time.deltaTime);
-        }
-
+        verticalVelocity = characterController.isGrounded ? -.5f : verticalVelocity + Physics.gravity.y * dt;
+        velocity.y = verticalVelocity;
+        characterController.Move(velocity * dt);
     }
 
-    #region Dash
-    private void HandleDash()
+    private IEnumerator Dash(Vector3 direction)
     {
-        if (!canDash)
-            return;
-
-        canDash = false;
-        isStillDashing = true;
-        StartCoroutine(DashCoroutine());
-    }
-    private IEnumerator DashCoroutine()
-    {
-        isDashing = true;
+        isStillDashing = isDashing = true;
+        player.weapon.CancelCharge();
         animator.SetTrigger("doDash");
-        
-        float timer = 0;
-
-        Vector3 dashDirection = new Vector3(moveInput.x, 0, moveInput.y).normalized;
-
-        if (dashDirection.magnitude < 0.1f)
+        float elapsed = 0;
+        while (elapsed < dashDuration)
         {
-            dashDirection = new Vector3(-transform.forward.x, 0, -transform.forward.z).normalized;
-        }
-
-        float fadeTimer = 0f;
-
-        while (timer < dashDuration)
-        {
-            characterController.Move(dashDirection * dashSpeed * Time.deltaTime);
-            aimRig.weight = Mathf.Lerp(0.3f, 0f, timer / fadeOutDuration);
-            timer += Time.deltaTime;
+            float dt = Mathf.Min(Time.deltaTime, dashDuration - elapsed);
+            characterController.Move(direction * (dashSpeed * dt));
+            elapsed += dt;
+            DashPose = 1 - Mathf.SmoothStep(0, 1, elapsed / Mathf.Max(.01f, Mathf.Min(.16f, fadeOutDuration)));
             yield return null;
         }
-        aimRig.weight = 0f;
-
         isDashing = false;
-        fadeTimer = 0f;
-
-        while (fadeTimer < fadeInDuration)
+        for (elapsed = 0; elapsed < fadeInDuration; elapsed += Time.deltaTime)
         {
-            aimRig.weight = Mathf.Lerp(0f, 1f, fadeTimer / fadeInDuration);
-            fadeTimer += Time.deltaTime;    
+            DashPose = Mathf.SmoothStep(0, 1, elapsed / fadeInDuration);
             yield return null;
         }
-        aimRig.weight = 1f;
-       
+        DashPose = 1;
         isStillDashing = false;
-        yield return new WaitForSeconds(dashCooldown);
-        canDash = true;
-
+        nextDash = Time.time + dashCooldown;
     }
-    #endregion
-    private void HandleGravity()
+
+    private void OnDisable()
     {
-        if (!characterController.isGrounded)
-        {
-            verticalVelocity -= 5f * Time.deltaTime;
-            movementDirection.y = verticalVelocity;
-        }
-        else
-            verticalVelocity = -0.5f;
-
+        StopAllCoroutines();
+        isStillDashing = isDashing = false;
+        DashPose = 1;
     }
-    private void HandleInputEvents()
-    {
-        controls = player.controls; //PlayerControls'u sahnede oluþturmaya yarar. Birnevi awake'de instantiate yapýlýr.
-
-        controls.Character.Movement.performed += context => moveInput = context.ReadValue<Vector2>();
-        controls.Character.Movement.canceled += context => moveInput = Vector2.zero;
-
-        controls.Character.Dash.performed += context => HandleDash();
-    }
-    private void HandleAnimations()
-    {
-        float xVelocity = Vector3.Dot(movementDirection.normalized, transform.right);//normalized vektörü 1 yapýyor ve doðrultusunu tutuyor.
-        float zVelocity = Vector3.Dot(movementDirection.normalized, transform.forward);
-        animator.SetFloat("xVelocity", xVelocity, .1f, Time.deltaTime);
-        animator.SetFloat("zVelocity", zVelocity, .1f, Time.deltaTime);
-    }
-
 }

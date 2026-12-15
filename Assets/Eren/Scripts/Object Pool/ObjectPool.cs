@@ -1,94 +1,61 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class ObjectPool : MonoBehaviour
+public sealed class ObjectPool : MonoBehaviour
 {
-    public static ObjectPool instance;
+    public static ObjectPool instance { get; private set; }
+    [SerializeField, Min(0)] private int poolSize = 30;
+    private readonly Dictionary<GameObject, Queue<PooledObject>> pools = new();
+    private Transform storage;
 
-    [SerializeField] int poolSize = 30;
-
-
-    private Dictionary<GameObject, Queue<GameObject>> poolDictionary =
-        new Dictionary<GameObject, Queue<GameObject>>();
-    
-    
     private void Awake()
     {
-        if(instance == null)
-            instance = this;
-        else
-            Destroy(gameObject);
+        if (instance && instance != this) { Destroy(this); return; }
+        instance = this;
+        storage = new GameObject("Inactive").transform;
+        storage.SetParent(transform, false);
+        storage.gameObject.SetActive(false);
     }
 
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+    }
+
+    private PooledObject Create(GameObject prefab)
+    {
+        var go = Instantiate(prefab, storage);
+        go.SetActive(false);
+        if (!go.TryGetComponent(out PooledObject item)) item = go.AddComponent<PooledObject>();
+        item.Initialize(this, prefab);
+        return item;
+    }
 
     public GameObject GetObject(GameObject prefab, Transform target)
     {
-        if (poolDictionary.ContainsKey(prefab) == false)//bu tipte hiçbir key yoksa[Hiç kayýt yoksa] queue(value) oluþtur.
+        if (!pools.TryGetValue(prefab, out var queue))
         {
-            InitializeNewPool(prefab); 
-        }
-            
-        if (poolDictionary[prefab].Count == 0) //Tüm objeler kullanýlýyorsa yenisini oluþtur.
-        {
-            CreateNewObject(prefab);
+            pools.Add(prefab, queue = new Queue<PooledObject>());
+            for (int i = 0; i < poolSize; ++i) queue.Enqueue(Create(prefab));
         }
 
-        GameObject objectToGet = poolDictionary[prefab].Dequeue();
-
-        objectToGet.transform.position = target.position;
-        objectToGet.transform.parent = null;
-        objectToGet.SetActive(true);
-        return objectToGet;
+        PooledObject item = null;
+        while (!item && queue.Count > 0) item = queue.Dequeue();
+        if (!item) item = Create(prefab);
+        item.Take(target);
+        return item.gameObject;
     }
 
-
-    public void ReturnObject(GameObject objectToReturn, float delay = .001f)
-                     => StartCoroutine(DelayReturn(delay, objectToReturn));
-
-    private IEnumerator DelayReturn(float delay, GameObject objectToReturn)
+    public void ReturnObject(GameObject go, float delay = 0)
     {
-        yield return new WaitForSeconds(delay);
-
-        ReturnToPool(objectToReturn);
-    }
-    private void ReturnToPool(GameObject objectToReturn)
-    {
-        GameObject originalPrefab = objectToReturn.GetComponent<PooledObject>().originalPrefab;
-        //CreateNewObject kýsmý burada çalýþmaya baþlýyor.Bu yeni obje artýk orijinal bir obje.
-        objectToReturn.SetActive(false);
-       
-        objectToReturn.transform.parent = transform;
-
-        poolDictionary[originalPrefab].Enqueue(objectToReturn);
-
+        if (go && go.TryGetComponent(out PooledObject item) && item.Owner == this)
+            item.Release(delay);
     }
 
-    private void InitializeNewPool(GameObject prefab)
+    internal void Store(PooledObject item)
     {
-
-        poolDictionary[prefab] = new Queue<GameObject>();
-
-        for (int i = 0; i < poolSize; ++i)
-        {
-            CreateNewObject(prefab);
-
-        }
-    }
-
-    private void CreateNewObject(GameObject prefab)
-    {
-        GameObject newObject = Instantiate(prefab, transform);// CLONE YARATILDI.
-        newObject.AddComponent<PooledObject>().originalPrefab = prefab;
-        // YARATILAN OBJEDEKÝ SCRÝPTTE ORIGINALPREFAB'I TUTAN YER VAR. BURANIN ÝÇÝNE ORÝJÝNAL PREFAB'Ý ATICAZ.
-
-        // BUNU YAPMA NEDENÝMÝZ OLUÞTURULAN PREFAB ORÝJÝNAL OLARAK GEÇMÝYOR. BU YÜZDEN DE KEY OLARAK KULLANILMIYOR.
-
-        // BU DA OBJECT POOL OLARAK TEKRAR KULLANILAMAMASINA NEDEN OLUR. ReturnToPool'da kullaným amacý anlaþýlacak!!
-
-        newObject.SetActive(false);
-
-        poolDictionary[prefab].Enqueue(newObject);//object pool yapýlan hangi objeyse onun sýrasýna ekler.
+        item.gameObject.SetActive(false);
+        item.transform.SetParent(storage, false);
+        pools[item.Prefab].Enqueue(item);
     }
 }

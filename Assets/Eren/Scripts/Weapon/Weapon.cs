@@ -1,195 +1,60 @@
 using UnityEngine;
 
-public enum WeaponType
+public enum WeaponType { Pistolgun, Shotgun, Trident }
+public enum ShootType { Single, Auto, Charge }
+
+// Runtime state belongs to the inventory slot. The asset contains immutable tuning.
+public sealed class Weapon
 {
-    Pistolgun,
-    Shotgun,
-    Trident
-}
+    public Weapon_Data Data { get; }
+    public WeaponType weaponType => Data.weaponType;
+    public ShootType shootType => Data.shootType;
+    public bool burstAvailable => Data.burstAvailable;
+    public bool burstActive { get; private set; }
+    public int bulletsPerShot => burstActive ? Data.burstBulletsPerShot : Data.bulletsPerShot;
+    public float burstFireDelay => burstActive ? Data.burstFireDelay : 0;
+    public int bulletsInMagazine { get; private set; }
+    public int magazineCapacity => Data.magazineCapacity;
+    public float reloadSpeed => Data.reloadSpeed;
+    public float equipmentSpeed => Data.equipmentSpeed;
+    public float gunDistance => Data.gunDistance;
+    public float cameraDistance => Data.cameraDistance;
 
-public enum ShootType
-{
-    Single,
-    Auto
-}
+    private float nextShot;
+    private float lastSpreadUpdate = float.NegativeInfinity;
+    private float spread;
 
-[System.Serializable]
-
-public class Weapon
-{
-    public WeaponType weaponType;
-
-    #region Regular Mode Variables
-    public ShootType shootType;
-
-    [Space]
-    public float defaultFireRate;
-    public int bulletsPerShot { get; private set; }
-    public float fireRate; //bullets per second    
-    private float lastShootTime;
-    #endregion
-
-    #region Weapon Spread Variables
-    private float baseSpread;
-    public float currentSpread;
-    private float maximumSpread;
-
-    private float defaultSpreadIncreaseRate; // ÝÞ TAMAMEN BÝTÝNCE DATAYA ÇEKTÝKLERÝNÝ PRIVATE YAP!!!
-    public float spreadIncreaseRate;
-    private float burstSpreadIncreaseRate;
-    private float spreadCooldown = .6f;
-
-    private float lastSpreadUpdateTime;
-    #endregion
-
-    #region Burst Mode Variables
-    public bool burstAvailable;
-    public bool burstActive;
-
-    public int burstBulletsPerShot;
-    public float burstFireRate;
-    public float burstFireDelay { get; private set; }
-    #endregion
-  
-    [Header("Magazine details")]
-    public int bulletsInMagazine;
-    public int magazineCapacity;
-
-    #region Weapon Spesification variables
-   
-    public float reloadSpeed { get; private set; }
-    public float equipmentSpeed { get; private set; }
-    public float gunDistance { get; private set; }
-    public float cameraDistance { get; private set; }
-    #endregion
-    // adý boþuna constructor deðil. herhangi bir dönüþ tipi yok sadece varlýk oluþturur.
-    public Weapon(Weapon_Data weaponData)
-    {   
-        bulletsInMagazine = weaponData.bulletsInMagazine;
-        magazineCapacity = weaponData.magazineCapacity;
-
-        fireRate = weaponData.fireRate;
-        weaponType = weaponData.weaponType;
-        shootType = weaponData.shootType;
-        bulletsPerShot = weaponData.bulletsPerShot;
-
-        burstActive = weaponData.burstActive;
-        burstAvailable = weaponData.burstAvailable;
-        burstBulletsPerShot = weaponData.burstBulletsPerShot;
-        burstFireRate = weaponData.burstFireRate;
-        burstFireDelay = weaponData.burstFireDelay;
-
-        baseSpread = weaponData.baseSpread;
-        maximumSpread = weaponData.maxSpread;
-        currentSpread = baseSpread;
-
-        defaultSpreadIncreaseRate = weaponData.defaultSpreadIncreaseRate;
-        burstSpreadIncreaseRate = weaponData.burstSpreadIncreaseRate;
-        spreadIncreaseRate = defaultSpreadIncreaseRate;
-
-        reloadSpeed = weaponData.reloadSpeed;
-        equipmentSpeed = weaponData.equipmentSpeed;
-        gunDistance = weaponData.gunDistance;
-        cameraDistance = weaponData.cameraDistance;
-
-
-        defaultFireRate = fireRate;
-    }
-
-    #region Burst Methods
-
-    public bool BurstActivated()
+    public Weapon(Weapon_Data data)
     {
-        if (weaponType == WeaponType.Shotgun)
-        {
-            burstFireDelay = 0;
-            return true;
-        }
-
-        return burstActive;
+        Data = data;
+        bulletsInMagazine = Mathf.Clamp(data.bulletsInMagazine, 0, magazineCapacity);
+        burstActive = data.burstAvailable && data.burstActive;
     }
+
+    public bool BurstActivated() => burstActive || bulletsPerShot > 1;
 
     public void ToggleBurst()
     {
-        if (!burstAvailable)
-            return;
-
-        burstActive = !burstActive;
-
-        if (burstActive)
-        {
-            bulletsPerShot = burstBulletsPerShot;
-            fireRate = burstFireRate;
-            spreadIncreaseRate = burstSpreadIncreaseRate;
-        }
-        else
-        {
-            bulletsPerShot = 1;
-            fireRate = defaultFireRate;
-            spreadIncreaseRate = defaultSpreadIncreaseRate;
-        }
+        if (burstAvailable) burstActive = !burstActive;
     }
 
+    public bool CanShoot() => bulletsInMagazine > 0 && Time.time >= nextShot;
 
-    #endregion
-    public bool CanShoot() => HaveEnoughBullets() && ReadyToFire();
-    
-    
-    private bool ReadyToFire()
+    public void RecordShot()
     {
-        if (Time.time > lastShootTime + 1 / fireRate)
-        {
-            lastShootTime = Time.time;
-            return true;
-        }
-        return false;
+        float rate = burstActive ? Data.burstFireRate : Data.fireRate;
+        nextShot = Time.time + 1f / Mathf.Max(.01f, rate);
     }
 
-    #region Spread Methods
-    public Vector3 ApplySpread(Vector3 originalDirection)
+    public Vector3 ApplySpread(Vector3 direction)
     {
-
-        UpdateSpread(); 
-
-        float randomizedValue = Random.Range(-currentSpread, currentSpread);
-
-        Quaternion spreadRotation = Quaternion.Euler(randomizedValue, randomizedValue, randomizedValue);
-
-        return spreadRotation * originalDirection;
-    }
-    
-    private void UpdateSpread()
-    {
-        if (Time.time >= lastSpreadUpdateTime + spreadCooldown)
-            currentSpread = baseSpread;
-        else
-            IncreaseSpread();
-
-            lastSpreadUpdateTime = Time.time;
+        float step = burstActive ? Data.burstSpreadIncreaseRate : Data.defaultSpreadIncreaseRate;
+        spread = Time.time - lastSpreadUpdate >= .6f ? Data.baseSpread : Mathf.Min(Data.maxSpread, spread + step);
+        lastSpreadUpdate = Time.time;
+        return Quaternion.Euler(0, Random.Range(-spread, spread), 0) * direction;
     }
 
-    private void IncreaseSpread()
-    {
-        currentSpread = Mathf.Clamp(currentSpread + spreadIncreaseRate, baseSpread, maximumSpread);
-    }
-    #endregion
-
-    
-    #region Reload Methods
-    public bool CanReload()
-    {
-        if (bulletsInMagazine == magazineCapacity)
-        {
-            return false;
-        }
-        return true;
-    }
-    public void RefillBullets()
-    {
-        bulletsInMagazine = magazineCapacity;
-    }
-    private bool HaveEnoughBullets() => bulletsInMagazine > 0;
-   
-    #endregion
-
+    public void ConsumeRound() => bulletsInMagazine = Mathf.Max(0, bulletsInMagazine - 1);
+    public bool CanReload() => bulletsInMagazine < magazineCapacity;
+    public void RefillBullets() => bulletsInMagazine = magazineCapacity;
 }

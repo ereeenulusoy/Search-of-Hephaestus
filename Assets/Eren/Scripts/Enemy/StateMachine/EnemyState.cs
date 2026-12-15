@@ -1,9 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.UIElements;
 
 public class EnemyState 
 {
@@ -35,27 +33,15 @@ public class EnemyState
     public virtual void Exit()
     {
        enemyBase.anim.SetBool(animBoolName, false);
+       enemyBase.ActivateManualMovement(false);
+       enemyBase.ActivateManualRotation(false);
     }
     protected Vector3 GetNextPathPoint()
     {
         NavMeshAgent agent = enemyBase.agent;
-        NavMeshPath path = agent.path;
-
-        if (path.corners.Length < 2)
-        {
-            return agent.destination;
-        }
-
-        for (int i = 0; i < path.corners.Length; i++)
-        {
-            if (Vector3.Distance(agent.transform.position, path.corners[i]) < 1)
-            {
-                return path.corners[i + 1];//Eðer enemy uzaklýðý önündeki cornera 1m'den yakýnsa
-            }                            //enemy diðer köþenin konumuna döner.
-
-        }
-        return agent.destination;
+        return agent.hasPath ? agent.steeringTarget : enemyBase.transform.position;
     }
+
     public void AnimationTrigger() => triggerCalled = true;
 
     public virtual void AbilityTrigger()

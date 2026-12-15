@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class ChaseState_Melee : EnemyState
@@ -15,26 +13,19 @@ public class ChaseState_Melee : EnemyState
     public override void Enter()
     {
         base.Enter();
+        lastTimeUpdatedDestination = float.NegativeInfinity;
         enemy.agent.isStopped = false;
         enemy.agent.speed = enemy.chaseSpeed;
     }
 
-    public override void Exit()
-    {
-        base.Exit();
-    }
 
     public override void Update()
     {
         base.Update();
 
-        if (enemy.PlayerInAttackRange())
-        {
-            stateMachine.ChangeState(enemy.attackState);
-        }
+        if (enemy.TryStartAttack()) return;
+        enemy.FaceTarget(GetNextPathPoint());
 
-       enemy.FaceTarget(GetNextPathPoint());
-        
         if (CanUpdateDestination())
         {
             enemy.agent.destination = enemy.player.transform.position;
@@ -49,6 +40,6 @@ public class ChaseState_Melee : EnemyState
             return true;
         }
         return false;
-    
+
 }
 }

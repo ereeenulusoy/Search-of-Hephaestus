@@ -26,7 +26,7 @@ public class DisplaySettings : MonoBehaviour
         if (globalVolume == null)
         {
             // Sahnedeki ilk Volume bileþenini bulur
-            globalVolume = FindObjectOfType<Volume>();
+            globalVolume = FindAnyObjectByType<Volume>();
         }
 
         // 2. PROFÝLÝ VE EFEKTÝ KONTROL ET
