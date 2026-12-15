@@ -1,4 +1,4 @@
-using Cinemachine;
+
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -7,8 +7,8 @@ public class CameraManager : MonoBehaviour
 {
     public static CameraManager instance;
 
-    private CinemachineVirtualCamera virtualCamera;
-    private CinemachineFramingTransposer transposer;
+    private Unity.Cinemachine.CinemachineVirtualCamera virtualCamera;
+    private Unity.Cinemachine.CinemachineFramingTransposer transposer;
 
 
     private void Awake()
@@ -21,8 +21,8 @@ public class CameraManager : MonoBehaviour
             Destroy(gameObject);
         }
 
-        virtualCamera = GetComponentInChildren<CinemachineVirtualCamera>();
-        transposer = virtualCamera.GetCinemachineComponent<CinemachineFramingTransposer>();
+        virtualCamera = GetComponentInChildren<Unity.Cinemachine.CinemachineVirtualCamera>();
+        transposer = virtualCamera.GetCinemachineComponent<Unity.Cinemachine.CinemachineFramingTransposer>();
 
     }
 

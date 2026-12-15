@@ -24,7 +24,7 @@ public class PlayerWeaponController : MonoBehaviour
     [SerializeField] private Weapon currentWeapon;
     [SerializeField] private int maxSlots = 2;
     [SerializeField] private List<Weapon> weaponSlots;
-    // weapon içindeki bilgileri alýp ayrý ayrý weapondaki özellikleri kontrol eder. 0, 1 ...
+    // weapon iï¿½indeki bilgileri alï¿½p ayrï¿½ ayrï¿½ weapondaki ï¿½zellikleri kontrol eder. 0, 1 ...
    
     
 
@@ -49,7 +49,7 @@ public class PlayerWeaponController : MonoBehaviour
   
     private void Update()
     {
-        //eðer hissiyat istersen shoot için de ayrý bool ve a.event yap.
+        //eï¿½er hissiyat istersen shoot iï¿½in de ayrï¿½ bool ve a.event yap.
         if (player.movement.isStillDashing || !WeaponReady())
             return;
         
@@ -171,7 +171,7 @@ public class PlayerWeaponController : MonoBehaviour
         Vector3 bulletsDirection = currentWeapon.ApplySpread(BulletDirection());
 
         rbNewBullet.mass = REFFERENCED_BULLET_SPEED / bulletSpeed;
-        rbNewBullet.velocity = bulletsDirection * bulletSpeed;
+        rbNewBullet.linearVelocity = bulletsDirection * bulletSpeed;
     }
 
     private void ChasingAim()
@@ -214,7 +214,7 @@ public class PlayerWeaponController : MonoBehaviour
         if (Physics.Raycast(rayOrigin, rayDirection, out RaycastHit hit, Mathf.Infinity))
         {
             Enemy_Melee enemy_Melee = hit.collider.gameObject.GetComponentInParent<Enemy_Melee>();
-            //Ragdollar kolda vesayre yani childda. O yüzden parenta bakýlmalý.
+            //Ragdollar kolda vesayre yani childda. O yï¿½zden parenta bakï¿½lmalï¿½.
 
             if (enemy_Melee != null)
             {

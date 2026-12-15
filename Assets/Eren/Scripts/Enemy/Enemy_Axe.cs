@@ -24,14 +24,14 @@ public class Enemy_Axe : MonoBehaviour
     }
     private void Update()
     {
-      axeVisual.Rotate(Vector3.right * rotationSpeed * Time.deltaTime);//Atýlan objenin dönme hýzý.
+      axeVisual.Rotate(Vector3.right * rotationSpeed * Time.deltaTime);//Atï¿½lan objenin dï¿½nme hï¿½zï¿½.
       timer -= Time.deltaTime;
 
         if (timer > 0)
         direction = player.position + Vector3.up - transform.position;
      
-      rb.velocity = direction.normalized * flySpeed;
-      transform.forward = rb.velocity;
+      rb.linearVelocity = direction.normalized * flySpeed;
+      transform.forward = rb.linearVelocity;
     }
 
     private void OnTriggerEnter(Collider other)

@@ -33,7 +33,7 @@ public class MGFall_Player : MonoBehaviour
     public void FreezePlayer()
     {
         isCaught = true;
-        rb.velocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
         rb.isKinematic = true;
     }
     private void HandleInput()
@@ -43,7 +43,7 @@ public class MGFall_Player : MonoBehaviour
 
     private void HandleMovement()
     {
-        rb.velocity = new Vector2(xInput * moveSpeed, -fallSpeed);
+        rb.linearVelocity = new Vector2(xInput * moveSpeed, -fallSpeed);
     }
 
     private void HandleAnimations()

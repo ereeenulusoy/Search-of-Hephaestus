@@ -71,7 +71,7 @@ public class Enemy_Range : Enemy
         Rigidbody rbNewBullet = newBullet.GetComponent<Rigidbody>();
 
         rbNewBullet.mass = 20 / bulletSpeed;
-        rbNewBullet.velocity = bulletDirection * bulletSpeed; // bu iki formül momentum'un her zaman 20'ye sabit olmasýný saðlar.
+        rbNewBullet.linearVelocity = bulletDirection * bulletSpeed; // bu iki formï¿½l momentum'un her zaman 20'ye sabit olmasï¿½nï¿½ saï¿½lar.
     }
     public override void EnterBattleMode()
     {

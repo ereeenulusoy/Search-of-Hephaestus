@@ -8,7 +8,7 @@ public class Bullet : MonoBehaviour
     private Rigidbody rb;
     private MeshRenderer meshRenderer;
 
-    // Opsiyonel Görseller (Biri olabilir, ikisi de olabilir)
+    // Opsiyonel Gï¿½rseller (Biri olabilir, ikisi de olabilir)
     private TrailRenderer trailRenderer;
     private ParticleSystem ps;
 
@@ -24,7 +24,7 @@ public class Bullet : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         meshRenderer = GetComponent<MeshRenderer>();
 
-        // Varsa bileþenleri al, yoksa null kalýr
+        // Varsa bileï¿½enleri al, yoksa null kalï¿½r
         trailRenderer = GetComponent<TrailRenderer>();
         ps = GetComponentInChildren<ParticleSystem>(); // VFX genelde child objede olur
     }
@@ -38,18 +38,18 @@ public class Bullet : MonoBehaviour
         if (cd != null) cd.enabled = true;
         if (meshRenderer != null) meshRenderer.enabled = true;
 
-        // Trail varsa sýfýrla
+        // Trail varsa sï¿½fï¿½rla
         if (trailRenderer != null)
         {
             trailRenderer.Clear();
             trailRenderer.time = 0.2f;
         }
 
-        // Particle System varsa sýfýrla ve oynat
+        // Particle System varsa sï¿½fï¿½rla ve oynat
         if (ps != null)
         {
             ps.Clear(); // Eskileri sil
-            ps.Play();  // Yeniden baþlat
+            ps.Play();  // Yeniden baï¿½lat
         }
 
         startPosition = transform.position;
@@ -63,32 +63,32 @@ public class Bullet : MonoBehaviour
         ReturnBulletsToPool();
     }
 
-    // Enemy_Bullet tarafýndan ezilebilsin diye 'virtual' yaptýk
+    // Enemy_Bullet tarafï¿½ndan ezilebilsin diye 'virtual' yaptï¿½k
     protected void ReturnBulletsToPool()
     {
-        // Mermi görevini bitirdiyse (menzili aþtýysa)...
+        // Mermi gï¿½revini bitirdiyse (menzili aï¿½tï¿½ysa)...
         if (bulletDisabled)
         {
-            // 1. Trail varsa ve sönmediyse bekle
+            // 1. Trail varsa ve sï¿½nmediyse bekle
             if (trailRenderer != null && trailRenderer.time > 0) return;
 
-            // 2. Alev topu varsa ve sönmediyse bekle (IsAlive true ise yaþýyordur)
+            // 2. Alev topu varsa ve sï¿½nmediyse bekle (IsAlive true ise yaï¿½ï¿½yordur)
             if (ps != null && ps.IsAlive(true)) return;
 
-            // Hepsi bittiyse havuza dön
+            // Hepsi bittiyse havuza dï¿½n
             ReturnBulletToPool();
         }
     }
 
     protected void DisableBullet()
     {
-        // Menzil kontrolü
+        // Menzil kontrolï¿½
         if (Vector3.Distance(startPosition, transform.position) > flyDistance && !bulletDisabled)
         {
             if (cd != null) cd.enabled = false;
             if (meshRenderer != null) meshRenderer.enabled = false;
 
-            // Alev topu varsa yeni üretim yapmasýn ama var olanlar süzülsün
+            // Alev topu varsa yeni ï¿½retim yapmasï¿½n ama var olanlar sï¿½zï¿½lsï¿½n
             if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
 
             bulletDisabled = true;
@@ -97,7 +97,7 @@ public class Bullet : MonoBehaviour
 
     protected void FadeTrails()
     {
-        // Sadece TrailRenderer varsa çalýþýr
+        // Sadece TrailRenderer varsa ï¿½alï¿½ï¿½ï¿½r
         if (trailRenderer != null)
         {
             if (Vector3.Distance(startPosition, transform.position) > flyDistance - 1.5f)
@@ -108,7 +108,7 @@ public class Bullet : MonoBehaviour
     protected virtual void OnCollisionEnter(Collision collision)
     {
         CreateImpactFX();
-        ReturnBulletToPool(); // Çarpýnca hemen dön
+        ReturnBulletToPool(); // ï¿½arpï¿½nca hemen dï¿½n
 
         Enemy enemy = collision.gameObject.GetComponentInParent<Enemy>();
         Enemy_Shield shield = collision.gameObject.GetComponent<Enemy_Shield>();
@@ -120,7 +120,7 @@ public class Bullet : MonoBehaviour
         }
         if (enemy != null)
         {
-            Vector3 force = rb.velocity.normalized * impactForce;
+            Vector3 force = rb.linearVelocity.normalized * impactForce;
             Rigidbody hitRigidbody = collision.collider.attachedRigidbody;
 
             enemy.GetHit();
